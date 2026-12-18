@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LociNav: Pose-Indexed Visual Caching and Retrieval for Iterative Object-Goal Navigation</title>
+  <meta name="author" content="Shuyao Shi, Kang G. Shin">
+  <meta name="description" content="LociNav uses visual features from earlier searches to guide a navigation agent to its next goal. Explore the method, benchmark results and example trajectories from ICLR 2027.">
+  <link rel="canonical" href="https://stoneshuyao.github.io/locinav/">
+  <meta property="og:title" content="LociNav · ICLR 2027">
+  <meta property="og:description" content="How can a robot use a glimpse of a pillow to find it several rooms later?">
+  <meta property="og:image" content="https://stoneshuyao.github.io/locinav/assets/teaser.webp">
+  <meta property="og:url" content="https://stoneshuyao.github.io/locinav/">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon.png">
+  <link rel="icon" type="image/svg+xml" sizes="any" href="assets/favicon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="wrap">
+    <h1>
+      <span class="title">LociNav</span>
+      Pose-Indexed Visual Caching and Retrieval for Iterative Object-Goal Navigation
+    </h1>
+    <p class="authors"><span>Shuyao Shi</span> <span>Kang G. Shin</span></p>
+    <p class="affiliation">University of Michigan, Ann Arbor</p>
+    <p class="venue">
+      <!-- Icon from https://iclr.cc/static/core/img/iclr-navbar-logo.svg -->
+      <img src="assets/iclr.svg" alt="" width="107" height="89">
+      ICLR 2027
+    </p>
+    <!-- Once the paper is public, add href="https://arxiv.org/abs/..." to the tag below. -->
+    <a class="paper">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+           stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <path d="M14 2v6h6M8 12h8M8 16h6"/>
+      </svg>
+      Paper <small>Coming soon</small>
+    </a>
+  </header>
+
+  <main>
+    <figure id="teaser">
+      <div class="movie">
+        <video muted loop playsinline controls preload="metadata" poster="assets/teaser.webp"
+               aria-label="An illustrated robot recalls a yellow pillow on a teal armchair. It retraces a 21.5-meter route from the study through the dining area and hallway to the living room."
+               aria-describedby="teaser-caption">
+          <source media="(max-width: 780px)" src="assets/teaser-mobile.mp4" type="video/mp4">
+          <source src="assets/teaser.mp4" type="video/mp4">
+          <img src="assets/teaser.webp" alt="A route through a home and four views retrieved along it.">
+        </video>
+        <div class="chapters" role="group" aria-label="Jump to an animation chapter" hidden>
+          <button type="button" data-time="0" aria-label="Store views" title="Store views"></button>
+          <button type="button" data-time="6.6" aria-label="Retrieve a route" title="Retrieve a route"></button>
+          <button type="button" data-time="9.9" aria-label="Reuse cached features and keys and values" title="Reuse cached computation"></button>
+        </div>
+      </div>
+      <div class="playback" hidden>
+        <button type="button" aria-label="Play animation">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
+            <path class="play" d="M4 2L16 9 4 16Z"/>
+            <path class="pause" d="M3 2H7V16H3ZM11 2H15V16H11Z"/>
+          </svg>
+        </button>
+        <input type="range" min="0" max="27" step="0.01" value="0" aria-label="Animation position in seconds">
+        <span>27 s</span>
+      </div>
+
+      <figcaption id="teaser-caption" class="text">
+        <p><strong>The robot saw a pillow several rooms ago. How can it get back?</strong>
+          LociNav retrieves a view of the pillow and three views that show the way.
+          The robot reuses the first three views and updates the fourth at each landmark.</p>
+        <p class="note">This 3D illustration follows a 21.5 m route. Select a stage to replay it, or see the <a href="#examples">benchmark trajectories</a>.</p>
+      </figcaption>
+    </figure>
+    <script src="teaser.js" defer></script>
+
+    <section class="tint" id="abstract">
+      <div class="wrap text">
+        <h2>Abstract</h2>
+        <p>Vision-language model (VLM) driven navigation agents process streaming egocentric video to find
+          objects in unseen environments, yet they discard the visual features computed at each step, thus
+          losing access to useful observations as the context budget fills. When the agent pursues
+          consecutive goals in the same scene, this per-step forgetting wastes both the information and the
+          computation that earlier exploration has produced.</p>
+        <p>We propose <strong>LociNav</strong>, which maintains a pose-indexed store of computed visual
+          features that grows as the agent explores. The store is organized by spatial landmarks and
+          viewing direction, keeping it compact without discarding distinct viewpoints. When a new object
+          goal is issued, a scoring model selects the most relevant stored observations and assembles a
+          compact, goal-tailored memory block that is prepended to the model's input. Since the stored
+          features need not be re-encoded and the memory block is arranged to maximize key-value (KV)
+          prefix reuse across navigation steps, the agent consults its memory at reduced computational
+          cost.</p>
+        <p>We further construct an iterative object-goal navigation dataset and benchmark by organizing
+          standard HM3D ObjectNav and HM3D-OVON episodes into tours of consecutive goals and incorporating
+          the natively iterative GOAT-Bench. <strong>LociNav</strong> achieves state-of-the-art performance
+          across the evaluated benchmarks, with its advantage growing significantly as tours deepen, while
+          achieving over 3 Hz on-device inference.</p>
+      </div>
+    </section>
+
+    <section class="wrap" id="method">
+      <h2>How LociNav works</h2>
+      <p class="text">Suppose the robot is looking for a desk. Along the way it passes an armchair with
+        a yellow pillow. By the time someone asks for a pillow, the armchair has long since disappeared
+        from view. LociNav keeps what the robot saw and where it was standing, so it can put that
+        earlier glimpse to use.</p>
+      <figure>
+        <a class="diagram" href="assets/architecture.png" aria-label="See the full-size LociNav architecture">
+          <img src="assets/architecture.png" width="2200" height="1000" loading="lazy"
+               alt="A feature store indexed by landmarks and viewing directions feeds a goal-conditioned retrieval module. Candidate, path and live tokens precede the current episode in the language model input.">
+        </a>
+        <figcaption class="note">The left side shows how the robot stores and retrieves observations.
+          The right side shows which computations it can reuse.</figcaption>
+      </figure>
+      <div class="text">
+        <h3>1. Store views by location and direction</h3>
+        <p>The robot builds a graph of places it visits. If no landmark lies within a meter,
+          the robot adds one. It divides the views at each landmark into four 90° sectors.
+          Each sector keeps the features of one representative view. Facing a chair and facing
+          the door behind it can leave two distinct memories at the same spot.</p>
+        <h3>2. Retrieve a route to the next goal</h3>
+        <p>When the goal changes, SigLIP 2 scores past views against the new object name.
+          LociNav takes the best match at each landmark and gives a small preference to places
+          that are closer along the graph. It then retrieves up to four views.</p>
+        <ol class="stages">
+          <li><strong>Candidate.</strong> The best view at the selected landmark shows where the
+            robot might find the pillow.</li>
+          <li><strong>Two path frames.</strong> Views spaced along the route show what the robot
+            should see as it follows the hallway back toward the chair.</li>
+          <li><strong>Live frame.</strong> A stored view at the next landmark previews the immediate
+            move. It updates as the robot crosses into a new landmark.</li>
+        </ol>
+        <p>Each view contributes four visual tokens and a label identifying its role.
+          The resulting <strong>20-token memory block</strong> fits ahead of the current episode.
+          If progress stalls, LociNav switches candidates and computes a new route.</p>
+        <h3>3. Reuse the features and the model’s work</h3>
+        <p>The vision transformer encodes an observation when the robot first sees it.
+          LociNav reads those features directly from the store on later visits. As long as the
+          candidate stays the same, the candidate and path frames also keep their positions at
+          the front of the memory block. The language model can reuse their cached keys and values.</p>
+        <p>How does the robot know that a remembered door is now on its left?
+          A spatial attention bias encodes relative position and heading when the current view
+          attends to stored views. This lets the robot update its sense of direction while
+          leaving the cached memory unchanged.</p>
+      </div>
+    </section>
+
+    <section class="tint" id="results">
+      <div class="wrap">
+        <h2>Benchmark results</h2>
+        <div class="text">
+          <p>We group navigation tasks in the same home into tours of up to 28 goals.
+            In Habitat, a simulator guides the robot between consecutive tasks, and the robot
+            also remembers what it sees on those connecting walks. We evaluate with a single
+            forward-facing camera and simulator poses across 36 HM3D scenes.</p>
+          <h3>How does memory help over a long tour?</h3>
+          <p>On OVON-Tour Unseen, LociNav’s success rate rises from <strong>41.0% on the first goal
+            to 61.6% after goal 15</strong>. Uni-NaVid starts fresh each time. Uni-NaVid-Mem
+            carries a compressed history across goals and drops from 38.7% to 36.0%.</p>
+          <figure id="depth">
+            <div class="options" hidden>
+              <label>Benchmark
+                <select id="split">
+                  <option>OVON-Tour Unseen</option>
+                  <option>OVON-Tour Seen</option>
+                  <option>OVON-Tour Synonyms</option>
+                  <option>ObjectNav-Tour</option>
+                </select>
+              </label>
+              <label>Metric
+                <select id="metric">
+                  <option>Success rate</option>
+                  <option>SPL</option>
+                </select>
+              </label>
+            </div>
+            <div id="plot"></div>
+            <figcaption class="note" aria-live="polite">Success rate by goal position on OVON-Tour Unseen</figcaption>
+            <table aria-label="Results by position in a tour">
+              <thead><tr><th scope="col">Model</th><th scope="col">1</th><th scope="col">2–5</th><th scope="col">6–15</th><th scope="col">16+</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Uni-NaVid</th><td>38.8</td><td>40.6</td><td>38.2</td><td>40.5</td></tr>
+                <tr><th scope="row">Uni-NaVid-Mem</th><td>38.7</td><td>38.1</td><td>37.2</td><td>36.0</td></tr>
+                <tr class="ours"><th scope="row">LociNav</th><td>41.0</td><td>47.5</td><td>59.2</td><td>61.6</td></tr>
+              </tbody>
+            </table>
+          </figure>
+          <script src="depth.js" defer></script>
+          <p class="table-note">Success rate (SR) measures how often the robot stops within 1 m
+            of a valid goal viewpoint. Success weighted by path length (SPL) also penalizes detours.
+            Both scores are percentages. Higher is better.</p>
+          <h3>ObjectNav-Tour and OVON-Tour</h3>
+          <p>LociNav reaches <strong>78.5% SR</strong> on 1,000 ObjectNav-Tour episodes.
+            Across the three OVON-Tour splits, each with 3,000 episodes, LociNav leads
+            AstraNav-Memory by 3.4, 5.2 and 2.5 percentage points in SR.</p>
+          <table aria-label="Success rates on ObjectNav-Tour and OVON-Tour">
+            <thead>
+              <tr><th scope="col" rowspan="2">Model</th><th scope="col" rowspan="2">ObjectNav-<wbr>Tour</th><th colspan="3" scope="colgroup">OVON-Tour</th></tr>
+              <tr><th scope="col">Seen</th><th scope="col">Synonyms</th><th scope="col">Unseen</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Uni-NaVid</th><td>73.7</td><td>41.3</td><td>43.9</td><td>39.5</td></tr>
+              <tr><th scope="row">Qwen-RobotNav</th><td>75.6</td><td>57.7</td><td>60.1</td><td>53.1</td></tr>
+              <tr><th scope="row">Uni-NaVid-Mem</th><td>65.5</td><td>37.1</td><td>39.5</td><td>36.9</td></tr>
+              <tr><th scope="row">AstraNav-Memory</th><td>—</td><td>62.1</td><td>57.2</td><td>55.5</td></tr>
+              <tr class="ours"><th scope="row">LociNav</th><td>78.5</td><td>65.5</td><td>62.4</td><td>58.0</td></tr>
+            </tbody>
+          </table>
+          <p class="table-note">SR (%) over all goal positions. A dash marks an unreported score.
+            Uni-NaVid and Qwen-RobotNav run each episode independently.</p>
+          <h3>GOAT-Bench</h3>
+          <p>Each episode already contains 5 to 10 goals. LociNav leads on Seen and Unseen,
+            and trails AstraNav-Memory by 0.8 points on Synonyms.</p>
+          <table aria-label="GOAT-Bench success rates">
+            <thead><tr><th scope="col">Model</th><th scope="col">Seen</th><th scope="col">Synonyms</th><th scope="col">Unseen</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">MTU3D</th><td>52.2</td><td>48.4</td><td>47.2</td></tr>
+              <tr><th scope="row">AstraNav-Memory</th><td>65.5</td><td>66.8</td><td>62.7</td></tr>
+              <tr class="ours"><th scope="row">LociNav</th><td>67.1</td><td>66.0</td><td>64.6</td></tr>
+            </tbody>
+          </table>
+          <p class="table-note">SR (%). Following a familiar route can mean taking a longer path.
+            On Unseen, LociNav scores 51.1 SPL and the panoramic AstraNav-Memory scores 56.9.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="efficiency" class="wrap text">
+      <h2>What makes the memory useful?</h2>
+      <h3>Four views, two ways to use them</h3>
+      <p>On a fixed OVON-Tour subset, we give the model four stored views and 20 tokens.
+        Choosing the four closest visual matches gives 31.5% SR. Keeping one match and
+        using the other three views to guide the route raises SR to <strong>61.6%</strong>.</p>
+      <table aria-label="Memory selection on the OVON-Tour ablation subset">
+        <thead><tr><th scope="col">Memory</th><th scope="col">Views</th><th scope="col">SR</th><th scope="col">SPL</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">No memory</th><td>0</td><td>41.2</td><td>22.0</td></tr>
+          <tr><th scope="row">Best match</th><td>1</td><td>40.3</td><td>20.5</td></tr>
+          <tr><th scope="row">Four best matches</th><td>4</td><td>31.5</td><td>21.1</td></tr>
+          <tr><th scope="row">Three matches + live</th><td>4</td><td>46.6</td><td>24.8</td></tr>
+          <tr class="ours"><th scope="row">Candidate + two path + live</th><td>4</td><td>61.6</td><td>31.6</td></tr>
+        </tbody>
+      </table>
+      <h3>How much computation does reuse save?</h3>
+      <p>On the same subset, caching visual features cuts vision encoding time from 148 to 42 ms.
+        Reusing the stable prefix then cuts the time spent preparing the language model’s KV cache
+        from 134 to 97 ms. Decoding takes about 109 ms in each case.</p>
+      <table aria-label="Per-step latency in milliseconds on the OVON-Tour ablation subset">
+        <thead><tr><th scope="col">Reuse</th><th scope="col">Vision</th><th scope="col">KV prefill</th><th scope="col">Decode</th><th scope="col">Total ↓</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Neither</th><td>148</td><td>149</td><td>110</td><td>407</td></tr>
+          <tr><th scope="row">KV prefix</th><td>145</td><td>102</td><td>109</td><td>356</td></tr>
+          <tr><th scope="row">ViT cache</th><td>42</td><td>134</td><td>108</td><td>284</td></tr>
+          <tr class="ours"><th scope="row">Both</th><td>42</td><td>97</td><td>109</td><td>248</td></tr>
+        </tbody>
+      </table>
+      <p class="table-note">Milliseconds per step. Across all four configurations, SR ranges from 61.5% to 61.8%.</p>
+      <h3>Time to reach the goal</h3>
+      <p>On the full OVON-Tour Unseen split, LociNav spends 0.03 s more per step than
+        Uni-NaVid. By taking fewer steps, it finishes a task in <strong>17.03 s on average</strong>,
+        7.53 s sooner.</p>
+      <table aria-label="Planning and task completion time in seconds on OVON-Tour Unseen">
+        <thead><tr><th scope="col">Model</th><th scope="col">Planning per step ↓</th><th scope="col">Full task ↓</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Uni-NaVid</th><td>0.21 s</td><td>24.56 s</td></tr>
+          <tr><th scope="row">Uni-NaVid-Mem</th><td>0.21 s</td><td>28.90 s</td></tr>
+          <tr><th scope="row">AstraNav-Memory</th><td>2.11 s</td><td>118.47 s</td></tr>
+          <tr class="ours"><th scope="row">LociNav</th><td>0.24 s</td><td>17.03 s</td></tr>
+        </tbody>
+      </table>
+      <p class="table-note">Measured on an NVIDIA RTX 6000 Ada. Full task time includes movement.
+        In separate deployment tests LociNav runs at about 3 Hz on an RTX 4090 and over 0.6 Hz on Jetson Orin.</p>
+    </section>
+
+    <section class="tint" id="examples">
+      <div class="wrap">
+        <h2>Visualization examples</h2>
+        <p class="text">Each pair shows the full OVON-Tour above and one episode below.
+          The pink route starts at the circle. The star marks the target and the shaded region
+          shows where the agent can stop successfully.</p>
+        <ul class="legend" aria-label="Map key">
+          <li><i class="tour"></i>Tour</li>
+          <li><i class="walk"></i>Connecting walk</li>
+          <li><i class="episode"></i>Selected episode</li>
+          <li><i class="region"></i>1 m success region</li>
+        </ul>
+
+        <article class="example" id="pillow">
+          <h3>Pillow <span>Episode 18</span></h3>
+          <div class="maps">
+            <figure>
+              <figcaption>Uni-NaVid</figcaption>
+              <a href="assets/examples/pillow-uninavid.webp" aria-label="Enlarge the Uni-NaVid maps for episode 18">
+                <img src="assets/examples/pillow-uninavid.webp" alt="The agent loops to the right and stops far from the pillow." width="668" height="632" loading="lazy">
+              </a>
+            </figure>
+            <figure>
+              <figcaption>Uni-NaVid-Mem</figcaption>
+              <a href="assets/examples/pillow-memory.webp" aria-label="Enlarge the Uni-NaVid-Mem maps for episode 18">
+                <img src="assets/examples/pillow-memory.webp" alt="The agent follows the lower corridor away from the goal." width="668" height="632" loading="lazy">
+              </a>
+            </figure>
+            <figure>
+              <figcaption>LociNav</figcaption>
+              <a href="assets/examples/pillow-locinav.webp" aria-label="Enlarge the LociNav maps for episode 18">
+                <img src="assets/examples/pillow-locinav.webp" alt="The agent goes left around the wall and stops in the shaded area." width="668" height="632" loading="lazy">
+              </a>
+            </figure>
+          </div>
+          <p class="text">In episode 18 of a 28-goal tour, LociNav returns to a room it passed earlier. Both baselines head away from the pillow.</p>
+        </article>
+
+        <article class="example" id="rod">
+          <h3>Clothes hanger rod <span>Episode 19</span></h3>
+          <div class="maps">
+            <figure>
+              <figcaption>Uni-NaVid</figcaption>
+              <a href="assets/examples/rod-uninavid.webp" aria-label="Enlarge the Uni-NaVid maps for episode 19">
+                <img src="assets/examples/rod-uninavid.webp" alt="The agent doubles back several times and misses the closet." width="668" height="893" loading="lazy">
+              </a>
+            </figure>
+            <figure>
+              <figcaption>Uni-NaVid-Mem</figcaption>
+              <a href="assets/examples/rod-memory.webp" aria-label="Enlarge the Uni-NaVid-Mem maps for episode 19">
+                <img src="assets/examples/rod-memory.webp" alt="The agent stops outside the closet." width="668" height="893" loading="lazy">
+              </a>
+            </figure>
+            <figure>
+              <figcaption>LociNav</figcaption>
+              <a href="assets/examples/rod-locinav.webp" aria-label="Enlarge the LociNav maps for episode 19">
+                <img src="assets/examples/rod-locinav.webp" alt="The route turns upward and ends at the edge of the success region." width="668" height="893" loading="lazy">
+              </a>
+            </figure>
+          </div>
+          <p class="text">The closet appeared in an earlier episode. LociNav follows the corridor and turns into the closet. Uni-NaVid-Mem stops just short of the success region.</p>
+        </article>
+
+        <article class="example" id="vase">
+          <h3>Vase <span>Episode 11</span></h3>
+          <div class="maps">
+            <figure>
+              <figcaption>Uni-NaVid</figcaption>
+              <a href="assets/examples/vase-uninavid.webp" aria-label="Enlarge the Uni-NaVid maps for episode 11">
+                <img src="assets/examples/vase-uninavid.webp" alt="The agent stops in the center of the map." width="668" height="921" loading="lazy">
+              </a>
+            </figure>
+            <figure>
+              <figcaption>Uni-NaVid-Mem</figcaption>
+              <a href="assets/examples/vase-memory.webp" aria-label="Enlarge the Uni-NaVid-Mem maps for episode 11">
+                <img src="assets/examples/vase-memory.webp" alt="The agent heads right while the vase is on the left." width="668" height="921" loading="lazy">
+              </a>
+            </figure>
+            <figure>
+              <figcaption>LociNav</figcaption>
+              <a href="assets/examples/vase-locinav.webp" aria-label="Enlarge the LociNav maps for episode 11">
+                <img src="assets/examples/vase-locinav.webp" alt="The agent follows the right corridor around the central wall, then goes left to the vase." width="668" height="921" loading="lazy">
+              </a>
+            </figure>
+          </div>
+          <p class="text">Uni-NaVid stops in the wrong room. Uni-NaVid-Mem turns away from the vase. LociNav takes the longer corridor back to the room where it saw the vase.</p>
+        </article>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
