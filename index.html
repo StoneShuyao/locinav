@@ -8,7 +8,7 @@
   <meta name="description" content="LociNav uses visual features from earlier searches to guide a navigation agent to its next goal. Explore the method, benchmark results and example trajectories from ICLR 2027.">
   <link rel="canonical" href="https://stoneshuyao.github.io/locinav/">
   <meta property="og:title" content="LociNav · ICLR 2027">
-  <meta property="og:description" content="How can a robot use a glimpse of a pillow to find it several rooms later?">
+  <meta property="og:description" content="LociNav uses visual memories from earlier object search episodes to find a new goal and guide the robot back to it.">
   <meta property="og:image" content="https://stoneshuyao.github.io/locinav/assets/teaser.webp">
   <meta property="og:url" content="https://stoneshuyao.github.io/locinav/">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon.png">
@@ -40,16 +40,16 @@
     <figure id="teaser">
       <div class="movie">
         <video muted loop playsinline controls preload="metadata" poster="assets/teaser.webp"
-               aria-label="An illustrated robot recalls a yellow pillow on a teal armchair. It retraces a 21.5-meter route from the study through the dining area and hallway to the living room."
+               aria-label="A robot builds visual memory while looking for a bookcase, an armchair and a desk. Asked to find a pillow, it recalls the armchair and follows stored views back to it from the study."
                aria-describedby="teaser-caption">
           <source media="(max-width: 780px)" src="assets/teaser-mobile.mp4" type="video/mp4">
           <source src="assets/teaser.mp4" type="video/mp4">
-          <img src="assets/teaser.webp" alt="A route through a home and four views retrieved along it.">
+          <img src="assets/teaser.webp" alt="A route from the study to the armchair and the stored views guiding the robot back.">
         </video>
         <div class="chapters" role="group" aria-label="Jump to an animation chapter" hidden>
           <button type="button" data-time="0" aria-label="Store views" title="Store views"></button>
-          <button type="button" data-time="6.6" aria-label="Retrieve a route" title="Retrieve a route"></button>
-          <button type="button" data-time="9.9" aria-label="Reuse cached features and keys and values" title="Reuse cached computation"></button>
+          <button type="button" data-time="28" aria-label="Retrieve a route" title="Retrieve a route"></button>
+          <button type="button" data-time="35" aria-label="Reuse cached computation" title="Reuse cached computation"></button>
         </div>
       </div>
       <div class="playback" hidden>
@@ -59,15 +59,28 @@
             <path class="pause" d="M3 2H7V16H3ZM11 2H15V16H11Z"/>
           </svg>
         </button>
-        <input type="range" min="0" max="27" step="0.01" value="0" aria-label="Animation position in seconds">
-        <span>27 s</span>
+        <input type="range" min="0" max="56" step="0.01" value="0" aria-label="Animation position in seconds">
+        <span class="time">0:00 / 0:56</span>
       </div>
 
       <figcaption id="teaser-caption" class="text">
-        <p><strong>The robot saw a pillow several rooms ago. How can it get back?</strong>
-          LociNav retrieves a view of the pillow and three views that show the way.
-          The robot reuses the first three views and updates the fourth at each landmark.</p>
-        <p class="note">This 3D illustration follows a 21.5 m route. Select a stage to replay it, or see the <a href="#examples">benchmark trajectories</a>.</p>
+        <p class="question"><strong>How does a robot use what it saw in earlier object search episodes?</strong></p>
+        <p>While searching for an armchair, the robot also sees a yellow pillow. LociNav builds
+          a <strong>long-term visual memory</strong> throughout the tour, including the walks between
+          searches. It organizes the visual features computed at each step by location and
+          viewing direction. At each landmark, it keeps representative views facing different ways.</p>
+        <p>By the time the robot is asked to find a pillow, it has reached the study. LociNav
+          matches “pillow” against stored views from <strong>all earlier episodes</strong>.
+          It ranks locations by match quality and distance along known paths. It retrieves
+          the view of the pillow on the armchair and selects views along the route back to
+          show the robot where to turn.</p>
+        <p>Even on a long tour, the model needs only a <strong>small set of retrieved views</strong>.
+          LociNav reads their features without encoding the images again. The model reuses cached
+          keys and values for the target and route previews. Only the preview of the next landmark
+          changes as the robot moves. This guidance helps the robot find more goals with little
+          extra computation per step.</p>
+        <p class="note">Select a stage to replay it in the animation, or
+          see the <a href="#examples">benchmark trajectories</a>.</p>
       </figcaption>
     </figure>
     <script src="teaser.js" defer></script>
@@ -98,10 +111,9 @@
 
     <section class="wrap" id="method">
       <h2>How LociNav works</h2>
-      <p class="text">Suppose the robot is looking for a desk. Along the way it passes an armchair with
-        a yellow pillow. By the time someone asks for a pillow, the armchair has long since disappeared
-        from view. LociNav keeps what the robot saw and where it was standing, so it can put that
-        earlier glimpse to use.</p>
+      <p class="text">A picture of a pillow tells the robot what to look for. From the study,
+        how does it know which doorway leads back to the armchair? LociNav uses the paths the
+        robot has already walked to turn a remembered view into directions.</p>
       <figure>
         <a class="diagram" href="assets/architecture.png" aria-label="See the full-size LociNav architecture">
           <img src="assets/architecture.png" width="2200" height="1000" loading="lazy"

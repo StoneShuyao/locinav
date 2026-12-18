@@ -4,7 +4,7 @@
 
 Open `index.html` directly or serve this directory on localhost. GitHub Pages publishes the root of `main`. No build step or third-party scripts are required.
 
-- The 27-second teaser illustrates a 21.5 m route in a synthetic home. The two MP4 files and matching posters use side-by-side and stacked layouts. Playback respects the reduced motion setting and pauses outside the viewport.
+- The teaser illustrates how a robot stores views across object searches, retrieves a route to a previously seen pillow and reuses cached computation on the way back. The MP4 files and matching posters use side-by-side and stacked layouts. Playback respects the reduced motion setting and pauses outside the viewport.
 - The architecture is Figure 2. The chart in `depth.js` uses Figures 3 and 8. Keep the default HTML table synchronized with OVON-Tour Unseen SR so that the scores are available without JavaScript.
 - The trajectory panels use Figures 5 and 9. The full tour is above the selected episode for each model.
 - To activate the Paper button, add the public paper URL as the `href` of `a.paper` in `index.html`. The stylesheet hides the placeholder automatically.

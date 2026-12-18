@@ -6,6 +6,8 @@
   const chapters = root.querySelector('.chapters');
   const toggle = controls.querySelector('button');
   const seek = controls.querySelector('input');
+  const time = controls.querySelector('.time');
+  const format = seconds => Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
   const mobile = matchMedia('(max-width: 780px)');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let playing = !reduced.matches;
@@ -31,6 +33,7 @@
     film.poster = base + '.webp';
     film.onloadedmetadata = () => {
       seek.max = film.duration;
+      time.textContent = format(position) + ' / ' + format(film.duration);
       controls.hidden = chapters.hidden = false;
       if (position) film.currentTime = position;
       syncPlayback();
@@ -41,7 +44,9 @@
   film.addEventListener('play', updateToggle);
   film.addEventListener('pause', updateToggle);
   film.addEventListener('timeupdate', () => {
+    if (!Number.isFinite(film.duration)) return;
     if (!scrubbing) seek.value = film.currentTime;
+    time.textContent = format(film.currentTime) + ' / ' + format(film.duration);
     seek.setAttribute('aria-valuetext', film.currentTime.toFixed(1) + ' seconds');
   });
   film.addEventListener('error', () => { controls.hidden = chapters.hidden = true; });

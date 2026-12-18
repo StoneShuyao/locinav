@@ -78,7 +78,10 @@ h1 {
 
 #teaser { width: min(1080px, 94%); margin: 0 auto clamp(35px, 4vw, 50px); }
 #teaser video { display: block; width: 100%; aspect-ratio: 2016 / 858; background: white; }
-#teaser-caption { margin-top: 16px; }
+#teaser-caption { margin-top: 20px; text-align: left; }
+#teaser-caption .question { font-size: 1.12rem; text-align: center; text-wrap: balance; line-height: 1.45; }
+#teaser-caption p + p { margin-top: .75em; }
+.playback .time { white-space: nowrap; }
 /* The three chapter targets align with labels in the 1080 × 460 render. */
 .movie { position: relative; }
 .chapters:not([hidden]) {
@@ -129,7 +132,8 @@ h1 {
   /* Stacked render places the right panel below the floor plan. */
   .chapters:not([hidden]) { top: 51.6%; left: 4.63%; width: 90%; height: 3.72%; }
   #teaser video { aspect-ratio: 972 / 1692; }
-  #teaser-caption { padding-inline: 5px; text-align: left; }
+  #teaser-caption { padding-inline: 5px; }
+  #teaser-caption .question, #teaser-caption .note { text-align: left; }
 }
 
 section { padding-block: clamp(36px, 5vw, 58px); }
