@@ -31,14 +31,6 @@ h1 {
   font-weight: 600;
   line-height: 1.22;
 }
-.title {
-  display: block;
-  margin-bottom: 12px;
-  font-size: clamp(2.15rem, 6vw, 3.75rem);
-  font-weight: 750;
-  letter-spacing: -.05em;
-  line-height: 1.08;
-}
 .authors, .venue { display: flex; justify-content: center; align-items: center; }
 .authors {
   margin-top: 22px;
