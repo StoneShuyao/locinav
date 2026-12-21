@@ -50,12 +50,20 @@ h1 {
   letter-spacing: -.02em;
 }
 .venue img { width: 1.6em; }
-.paper {
+.paper-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 18px;
+}
+.paper-links a {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-width: 7rem;
   gap: 8px;
-  padding: 9px 20px;
-  margin-top: 18px;
+  padding: 10px 20px;
   border-radius: 99px;
   background: #354250;
   color: white;
@@ -64,15 +72,9 @@ h1 {
   font-weight: 600;
   line-height: 1.5;
 }
-.paper small {
-  padding-left: 11px;
-  margin-left: 3px;
-  border-left: 1px solid #8593a0;
-  color: #e0e7ee;
-  font-weight: 400;
-}
-.paper[href] small { display: none; }
-.paper[href]:is(:hover, :focus-visible) { background: var(--blue); }
+.paper-links img { width: 18px; filter: invert(1); }
+.paper-links a:is(:hover, :focus-visible) { background: var(--blue); }
+.paper-links a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 
 .note { margin-top: 13px; color: var(--muted); font-size: .885rem; line-height: 1.5; }
 
